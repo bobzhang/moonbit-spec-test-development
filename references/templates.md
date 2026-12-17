@@ -1,90 +1,81 @@
 # Templates
 
-Use these as starting points. Replace placeholders and keep `///|` between top-level items.
-Replace `<pkg>` with the package name (for example, `yaml` → `yaml_spec.mbt`).
-If you ran `moon new`, `moon.mod.json` and `moon.pkg.json` are already created.
+Run `moon new yaml` or create the two manifests below. These examples use the
+root package `username/yaml`. Change `@yaml` to match the package under test.
 
-## moon.mod.json
-```json
-{
-  "name": "username/<project>",
-  "version": "0.1.0",
-  "source": ".",
-  "deps": {}
-}
+## moon.mod
+
+```moonbit
+name = "username/yaml"
+version = "0.1.0"
 ```
 
-## moon.pkg.json
-```json
-{}
-```
+## moon.pkg
 
-## <pkg>_spec.mbt (skeleton)
+An empty file is sufficient for this package.
+
+## yaml_spec.mbt
+
+Define the public error once. Implement the other declarations in `yaml.mbt`.
+
 ```mbt
 ///|
-/// Formal error type for parsing.
+#derive(Debug, Eq, ToJson)
 pub(all) suberror ParseError {
   Invalid(String)
-} derive(Show, Eq, ToJson)
-
-///|
-/// Opaque placeholder type.
-#declaration_only
-pub type Yaml
-
-///|
-/// Convert to a readable string.
-#declaration_only
-pub fn Yaml::to_string(value : Yaml) -> String raise {
-  ...
 }
 
 ///|
-/// Parse YAML content.
-#declaration_only
-pub fn parse_yaml(input : String) -> Yaml raise ParseError {
-  ...
-}
+declare pub type Yaml
+
+///|
+declare pub fn Yaml::to_string(value : Yaml) -> String raise
+
+///|
+declare pub fn parse_yaml(input : String) -> Yaml raise ParseError
 ```
 
-## <pkg>_easy_test.mbt 
+## yaml_easy_test.mbt
 
 ```mbt
 ///|
-test "spec parses simple yaml" {
-  let result : Result[Yaml, ParseError] = try? parse_yaml("a: 1")
-  ignore(result)
+test "parse a mapping" {
+  let value = @yaml.parse_yaml("a: 1")
+  assert_eq(value.to_string().trim(), "a: 1")
 }
-... // more tests
 ```
 
-## <pkg>_mid_test.mbt 
+## yaml_mid_test.mbt
 
 ```mbt
 ///|
-test "spec handles lists in yaml" {
-  let result : Result[Yaml, ParseError] = try? parse_yaml("items:\n  - one\n  - two\n  - three")
-  ignore(result)
+test "parse a block list" {
+  let value = @yaml.parse_yaml("items:\n  - one\n  - two\n  - three")
+  assert_true(value.to_string().contains("three"))
 }
-... // more tests
 ```
 
-## <pkg>_difficult_test.mbt 
-```mbt
-///|
-test "spec handles nested yaml" {
-  let result : Result[Yaml, ParseError] = try? parse_yaml("a:\n  b: [1, 2]")
-  ignore(result)
-}
-... // more tests
-```
-
-## <pkg>_feature_test.mbt (Additional tests added by Agents)
+## yaml_difficult_test.mbt
 
 ```mbt
 ///|
-test "parse_yaml returns expected structure" {
-  let value = parse_yaml("a: 1")
-  @json.inspect(value, content={ "a": 1 })
+test "nested mapping has a stable serialization" {
+  let value = @yaml.parse_yaml("a:\n  b: [1, 2]")
+  let text = value.to_string()
+  let reparsed = @yaml.parse_yaml(text)
+  assert_eq(reparsed.to_string(), text)
+}
+```
+
+## yaml_feature_test.mbt
+
+```mbt
+///|
+test "reject an unterminated flow sequence" {
+  try @yaml.parse_yaml("items: [1, 2") catch {
+    @yaml.ParseError::Invalid(_) => ()
+  } noraise {
+    _ => fail("expected an invalid sequence")
+  }
 }
 ```
